@@ -1,125 +1,119 @@
 #!/usr/bin/env python3
-"""prop_logic - Propositional logic: parse, truth tables, CNF, tautology check."""
-import sys, argparse, re, itertools
+"""prop_logic: Propositional logic with truth tables and simplification."""
+import sys, itertools
 
 class Expr:
     pass
 class Var(Expr):
     def __init__(self, name): self.name = name
-    def eval(self, env): return env.get(self.name, False)
     def __repr__(self): return self.name
+    def evaluate(self, env): return env[self.name]
     def variables(self): return {self.name}
 class Not(Expr):
-    def __init__(self, e): self.e = e
-    def eval(self, env): return not self.e.eval(env)
-    def __repr__(self): return f"~{self.e}"
-    def variables(self): return self.e.variables()
+    def __init__(self, expr): self.expr = expr
+    def __repr__(self): return f"!{self.expr}"
+    def evaluate(self, env): return not self.expr.evaluate(env)
+    def variables(self): return self.expr.variables()
 class And(Expr):
-    def __init__(self, a, b): self.a = a; self.b = b
-    def eval(self, env): return self.a.eval(env) and self.b.eval(env)
-    def __repr__(self): return f"({self.a} & {self.b})"
-    def variables(self): return self.a.variables() | self.b.variables()
+    def __init__(self, left, right): self.left = left; self.right = right
+    def __repr__(self): return f"({self.left} & {self.right})"
+    def evaluate(self, env): return self.left.evaluate(env) and self.right.evaluate(env)
+    def variables(self): return self.left.variables() | self.right.variables()
 class Or(Expr):
-    def __init__(self, a, b): self.a = a; self.b = b
-    def eval(self, env): return self.a.eval(env) or self.b.eval(env)
-    def __repr__(self): return f"({self.a} | {self.b})"
-    def variables(self): return self.a.variables() | self.b.variables()
+    def __init__(self, left, right): self.left = left; self.right = right
+    def __repr__(self): return f"({self.left} | {self.right})"
+    def evaluate(self, env): return self.left.evaluate(env) or self.right.evaluate(env)
+    def variables(self): return self.left.variables() | self.right.variables()
 class Implies(Expr):
-    def __init__(self, a, b): self.a = a; self.b = b
-    def eval(self, env): return (not self.a.eval(env)) or self.b.eval(env)
-    def __repr__(self): return f"({self.a} -> {self.b})"
-    def variables(self): return self.a.variables() | self.b.variables()
-
-def tokenize(s):
-    tokens = re.findall(r'[a-zA-Z_]\w*|~|&|\||->|\(|\)', s)
-    return tokens
-
-def parse(tokens, pos=0):
-    expr, pos = parse_implies(tokens, pos)
-    return expr, pos
-
-def parse_implies(tokens, pos):
-    left, pos = parse_or(tokens, pos)
-    if pos < len(tokens) and tokens[pos] == "->":
-        right, pos = parse_implies(tokens, pos + 1)
-        return Implies(left, right), pos
-    return left, pos
-
-def parse_or(tokens, pos):
-    left, pos = parse_and(tokens, pos)
-    while pos < len(tokens) and tokens[pos] == "|":
-        right, pos = parse_and(tokens, pos + 1)
-        left = Or(left, right)
-    return left, pos
-
-def parse_and(tokens, pos):
-    left, pos = parse_not(tokens, pos)
-    while pos < len(tokens) and tokens[pos] == "&":
-        right, pos = parse_not(tokens, pos + 1)
-        left = And(left, right)
-    return left, pos
-
-def parse_not(tokens, pos):
-    if pos < len(tokens) and tokens[pos] == "~":
-        e, pos = parse_not(tokens, pos + 1)
-        return Not(e), pos
-    return parse_atom(tokens, pos)
-
-def parse_atom(tokens, pos):
-    if tokens[pos] == "(":
-        e, pos = parse(tokens, pos + 1)
-        return e, pos + 1  # skip )
-    return Var(tokens[pos]), pos + 1
+    def __init__(self, left, right): self.left = left; self.right = right
+    def __repr__(self): return f"({self.left} -> {self.right})"
+    def evaluate(self, env): return (not self.left.evaluate(env)) or self.right.evaluate(env)
+    def variables(self): return self.left.variables() | self.right.variables()
 
 def truth_table(expr):
-    variables = sorted(expr.variables())
-    rows = []
-    for vals in itertools.product([False, True], repeat=len(variables)):
-        env = dict(zip(variables, vals))
-        result = expr.eval(env)
-        rows.append((env, result))
-    return variables, rows
+    vars_ = sorted(expr.variables())
+    table = []
+    for vals in itertools.product([False, True], repeat=len(vars_)):
+        env = dict(zip(vars_, vals))
+        result = expr.evaluate(env)
+        table.append((dict(env), result))
+    return table
 
 def is_tautology(expr):
-    _, rows = truth_table(expr)
-    return all(r for _, r in rows)
+    return all(result for _, result in truth_table(expr))
 
 def is_satisfiable(expr):
-    _, rows = truth_table(expr)
-    return any(r for _, r in rows)
+    return any(result for _, result in truth_table(expr))
 
-def main():
-    p = argparse.ArgumentParser(description="Propositional logic toolkit")
-    sub = p.add_subparsers(dest="cmd")
-    tt = sub.add_parser("table", help="Truth table")
-    tt.add_argument("formula")
-    tc = sub.add_parser("tautology", help="Check tautology")
-    tc.add_argument("formula")
-    sc = sub.add_parser("sat", help="Check satisfiability")
-    sc.add_argument("formula")
-    sub.add_parser("demo")
-    args = p.parse_args()
-    if args.cmd == "demo":
-        formulas = ["p -> (q -> p)", "p | ~p", "p & ~p", "(p -> q) & (q -> r) -> (p -> r)"]
-        for f in formulas:
-            expr, _ = parse(tokenize(f))
-            taut = is_tautology(expr)
-            sat = is_satisfiable(expr)
-            print(f"{f:40s} tautology={taut} sat={sat}")
-    elif args.cmd in ("table", "tautology", "sat"):
-        expr, _ = parse(tokenize(args.formula))
-        if args.cmd == "table":
-            vars_, rows = truth_table(expr)
-            header = " | ".join(vars_ + ["Result"])
-            print(header); print("-" * len(header))
-            for env, result in rows:
-                vals = " | ".join(("T" if env[v] else "F") for v in vars_)
-                print(f"{vals} | {'T' if result else 'F'}")
-        elif args.cmd == "tautology":
-            print("TAUTOLOGY" if is_tautology(expr) else "NOT TAUTOLOGY")
-        elif args.cmd == "sat":
-            print("SATISFIABLE" if is_satisfiable(expr) else "UNSATISFIABLE")
-    else: p.print_help()
+def is_contradiction(expr):
+    return not is_satisfiable(expr)
+
+def to_cnf(expr):
+    # Simple: eliminate implies, push NOT inward, distribute OR over AND
+    expr = _elim_implies(expr)
+    expr = _push_not(expr)
+    expr = _distribute(expr)
+    return expr
+
+def _elim_implies(e):
+    if isinstance(e, Var): return e
+    if isinstance(e, Not): return Not(_elim_implies(e.expr))
+    if isinstance(e, And): return And(_elim_implies(e.left), _elim_implies(e.right))
+    if isinstance(e, Or): return Or(_elim_implies(e.left), _elim_implies(e.right))
+    if isinstance(e, Implies): return Or(Not(_elim_implies(e.left)), _elim_implies(e.right))
+    return e
+
+def _push_not(e):
+    if isinstance(e, Var): return e
+    if isinstance(e, Not):
+        inner = e.expr
+        if isinstance(inner, Not): return _push_not(inner.expr)
+        if isinstance(inner, And): return Or(_push_not(Not(inner.left)), _push_not(Not(inner.right)))
+        if isinstance(inner, Or): return And(_push_not(Not(inner.left)), _push_not(Not(inner.right)))
+        return Not(_push_not(inner))
+    if isinstance(e, And): return And(_push_not(e.left), _push_not(e.right))
+    if isinstance(e, Or): return Or(_push_not(e.left), _push_not(e.right))
+    return e
+
+def _distribute(e):
+    if isinstance(e, And): return And(_distribute(e.left), _distribute(e.right))
+    if isinstance(e, Or):
+        l, r = _distribute(e.left), _distribute(e.right)
+        if isinstance(l, And): return And(_distribute(Or(l.left, r)), _distribute(Or(l.right, r)))
+        if isinstance(r, And): return And(_distribute(Or(l, r.left)), _distribute(Or(l, r.right)))
+        return Or(l, r)
+    return e
+
+def test():
+    p, q = Var("p"), Var("q")
+    # Tautology: p | !p
+    assert is_tautology(Or(p, Not(p)))
+    # Not tautology
+    assert not is_tautology(And(p, q))
+    # Satisfiable
+    assert is_satisfiable(And(p, q))
+    # Contradiction
+    assert is_contradiction(And(p, Not(p)))
+    # Implies
+    impl = Implies(p, q)
+    tt = truth_table(impl)
+    assert len(tt) == 4
+    # Only false when p=T, q=F
+    for env, result in tt:
+        if env["p"] and not env["q"]:
+            assert not result
+        else:
+            assert result
+    # De Morgan
+    assert is_tautology(Implies(Not(And(p, q)), Or(Not(p), Not(q))))
+    assert is_tautology(Implies(Or(Not(p), Not(q)), Not(And(p, q))))
+    # CNF
+    cnf = to_cnf(Implies(p, q))
+    for env, result in truth_table(cnf):
+        expected = (not env["p"]) or env["q"]
+        assert result == expected
+    print("All tests passed!")
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "test": test()
+    else: print("Usage: prop_logic.py test")

@@ -1,14 +1,11 @@
-# prop-logic
+# prop_logic
 
-Propositional logic toolkit - parsing, truth tables, CNF conversion, and tautology checking
+prop_logic: Propositional logic with truth tables and simplification.
+
+Single-file, zero-dependency Python CLI.
 
 ## Usage
 
 ```bash
-python3 prop_logic.py --help
+python3 prop_logic.py test
 ```
-
-## Features
-
-- Zero dependencies (Python 3.8+ stdlib only)
-- Single file implementation
